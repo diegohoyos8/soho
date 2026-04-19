@@ -1,0 +1,14 @@
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+# Increase function timeout for image generation (max 26s on free plan)
+[functions."generate"]
+  timeout = 26
+
+# Handle large image payloads
+[dev]
+  framework = "#static"
