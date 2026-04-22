@@ -50,4 +50,70 @@ exports.handler = async function(event) {
                   'The floor must be a significant portion of the image. ' +
                   'Respond ONLY with a JSON object, no markdown: ' +
                   '{"valid": true, "reason": "brief description"} if it shows a room with visible floor, or ' +
-                  '{"valid": false, "reason": "bri
+                  '{"valid": false, "reason": "brief explanation in Spanish of why it is not suitable and what kind of photo to upload instead"}'
+          }
+        ]
+      }]
+    });
+
+    const result = await new Promise((resolve, reject) => {
+      const req = https.request({
+        hostname: 'api.openai.com',
+        path: '/v1/chat/completions',
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + apiKey,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload)
+        },
+        timeout: 30000
+      }, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => {
+          try { resolve(JSON.parse(data)); }
+          catch(e) { reject(new Error('Failed to parse response')); }
+        });
+      });
+      req.on('error', reject);
+      req.on('timeout', () => { req.destroy(); reject(new Error('Timeout')); });
+      req.write(payload);
+      req.end();
+    });
+
+    if (result.error) {
+      return { statusCode: 400, headers, body: JSON.stringify({ valid: true, reason: 'Could not validate' }) };
+    }
+
+    const text = result.choices && result.choices[0] && result.choices[0].message
+      ? result.choices[0].message.content : '';
+
+    // Parse the JSON response
+    let validation;
+    try {
+      const jsonStart = text.indexOf('{');
+      const jsonEnd = text.lastIndexOf('}');
+      if (jsonStart >= 0 && jsonEnd >= 0) {
+        validation = JSON.parse(text.slice(jsonStart, jsonEnd + 1));
+      } else {
+        validation = { valid: true, reason: 'Could not parse validation' };
+      }
+    } catch(e) {
+      validation = { valid: true, reason: 'Could not parse validation' };
+    }
+
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify(validation)
+    };
+
+  } catch(err) {
+    // On error, allow the image through (don't block the user)
+    return {
+      statusCode: 200,
+      headers,
+      body: JSON.stringify({ valid: true, reason: 'Validation skipped' })
+    };
+  }
+};

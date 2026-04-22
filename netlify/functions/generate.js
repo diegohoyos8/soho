@@ -73,14 +73,14 @@ exports.handler = async function(event) {
     formParts.push(
       `--${boundary}\r\n` +
       `Content-Disposition: form-data; name="size"\r\n\r\n` +
-      `1024x1024`
+      `auto`
     );
 
     // Quality
     formParts.push(
       `--${boundary}\r\n` +
       `Content-Disposition: form-data; name="quality"\r\n\r\n` +
-      `medium`
+      `low`
     );
 
     // Build binary parts for images
