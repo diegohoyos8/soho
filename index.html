@@ -698,6 +698,20 @@ body {
     font-size:10px; font-weight:600; padding:2px 6px;
     border-radius:8px;
   }
+
+  .preview-thumb.validating img { opacity: 0.5; }
+  .preview-thumb.validating::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,0.4);
+    border-radius: 10px;
+  }
+  .preview-validating {
+    position: absolute; bottom: 4px; left: 4px;
+    background: rgba(44,82,130,0.85); color: white;
+    font-size: 9px; font-weight: 500; padding: 2px 7px;
+    border-radius: 8px; letter-spacing: 0.02em;
+  }
 </style>
 </head>
 <body>
@@ -1444,10 +1458,75 @@ document.addEventListener('change', function(e) {
 });
 
 function showPreview(dataUrl, b64) {
-  uploadedImages.push({ b64: b64, dataUrl: dataUrl });
+  // Show image immediately with loading state
+  uploadedImages.push({ b64: b64, dataUrl: dataUrl, validating: true });
   renderPreviews();
-  markDone('badge-1');
-  checkReady();
+
+  // Validate in background
+  validateImage(b64, uploadedImages.length - 1);
+}
+
+function validateImage(b64, idx) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/.netlify/functions/validate');
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.timeout = 15000;
+  xhr.onload = function() {
+    try {
+      var data = JSON.parse(xhr.responseText);
+      if (!data.valid) {
+        // Remove the invalid image
+        uploadedImages.splice(idx, 1);
+        renderPreviews();
+        showValidationError(data.reason);
+        return;
+      }
+    } catch(e) {}
+    // Mark as validated
+    if (uploadedImages[idx]) {
+      uploadedImages[idx].validating = false;
+      renderPreviews();
+      markDone('badge-1');
+      checkReady();
+    }
+  };
+  xhr.onerror = function() {
+    // On error, allow through
+    if (uploadedImages[idx]) {
+      uploadedImages[idx].validating = false;
+      renderPreviews();
+      markDone('badge-1');
+      checkReady();
+    }
+  };
+  xhr.ontimeout = xhr.onerror;
+  xhr.send(JSON.stringify({ image: b64 }));
+}
+
+function showValidationError(reason) {
+  var zone = document.getElementById('upload-zone');
+  // Create error message
+  var existing = document.getElementById('validation-error');
+  if (existing) existing.remove();
+
+  var errDiv = document.createElement('div');
+  errDiv.id = 'validation-error';
+  errDiv.style.cssText = 'background:#FFF0EE;border:1px solid #E8B4B0;border-radius:12px;padding:16px 18px;margin-top:12px;text-align:left;';
+  errDiv.innerHTML = '<div style="display:flex;align-items:flex-start;gap:10px;">' +
+    '<span style="font-size:20px;flex-shrink:0;line-height:1;">(!)</span>' +
+    '<div>' +
+      '<p style="font-size:13px;font-weight:600;color:#8B2A1A;margin-bottom:4px;">Imagen no adecuada</p>' +
+      '<p style="font-size:12px;color:#6B3A33;line-height:1.5;">' + reason + '</p>' +
+    '</div>' +
+  '</div>';
+
+  zone.parentNode.insertBefore(errDiv, zone.nextSibling);
+
+  // Auto-remove after 8 seconds
+  setTimeout(function() {
+    var el = document.getElementById('validation-error');
+    if (el) el.remove();
+  }, 8000);
 }
 
 function renderPreviews() {
@@ -1457,11 +1536,14 @@ function renderPreviews() {
 
   for (var i = 0; i < uploadedImages.length; i++) {
     (function(idx) {
+      var img = uploadedImages[idx];
       var wrap = document.createElement('div');
-      wrap.className = 'preview-thumb';
-      wrap.innerHTML = '<img src="' + uploadedImages[idx].dataUrl + '" alt="Foto ' + (idx+1) + '">' +
+      wrap.className = 'preview-thumb' + (img.validating ? ' validating' : '');
+      wrap.innerHTML = '<img src="' + img.dataUrl + '" alt="Foto ' + (idx+1) + '">' +
         '<button type="button" class="preview-remove" onclick="removeImage(' + idx + ')">&times;</button>' +
-        '<span class="preview-num">' + (idx+1) + '</span>';
+        (img.validating
+          ? '<span class="preview-validating">Verificando...</span>'
+          : '<span class="preview-num">' + (idx+1) + '</span>');
       container.appendChild(wrap);
     })(i);
   }
@@ -1537,7 +1619,9 @@ function updateSelCounter() {
 }
 
 function checkReady() {
-  var ready    = uploadedImages.length > 0 && selectedFloors.length > 0;
+  var anyValidating = false;
+  for (var v = 0; v < uploadedImages.length; v++) { if (uploadedImages[v].validating) anyValidating = true; }
+  var ready = uploadedImages.length > 0 && selectedFloors.length > 0 && !anyValidating;
   var btn      = document.getElementById('btn-gen');
   var lbl      = document.getElementById('btn-gen-label');
   btn.disabled = !ready;
