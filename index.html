@@ -99,7 +99,6 @@ body {
 .upload-zone.has-img { border-style:solid; border-color:var(--bark); padding:0; transform:none; }
 .upload-icon { width:56px; height:56px; margin:0 auto 14px; border-radius:50%; background:var(--warm-bg); display:flex; align-items:center; justify-content:center; transition:transform .25s var(--ease),background .2s; }
 .upload-zone:hover .upload-icon { transform:scale(1.08) translateY(-2px); background:var(--grain-xl); }
-.upload-icon 
 .upload-title { font-size:15px; font-weight:600; color:var(--bark); margin-bottom:4px; }
 .upload-sub { font-size:12px; color:var(--text-soft); font-weight:300; }
 #room-img { width:100%; height:240px; object-fit:cover; border-radius:var(--r); }
@@ -118,7 +117,6 @@ body {
 .floor-swatch img { width:100%; height:100%; object-fit:cover; transition:transform .4s var(--ease); }
 .floor-card:hover .floor-swatch img { transform:scale(1.07); }
 .floor-check { position:absolute; top:6px; right:6px; width:18px; height:18px; border-radius:50%; background:#2C5282; display:none; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(0,0,0,0.25); animation:pop .25s var(--ease); z-index:2; }
-.floor-card.selected .floor-check { display:flex; }
 .floor-info { padding:9px 10px 10px; overflow:hidden; }
 .floor-name { font-size:12px; font-weight:600; color:var(--bark-dark); line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .floor-detail { font-size:10px; color:var(--text-soft); margin-top:2px; }
@@ -179,7 +177,6 @@ body {
 .btn-wa { background:var(--wa); color:white; }
 .btn-wa:hover { background:var(--wa-dark); transform:translateY(-1px); box-shadow:0 8px 24px rgba(18,140,126,0.28); }
 .btn-cta:active { transform:scale(0.99); }
-.btn-cta 
 .cta-divider { display:flex; align-items:center; gap:10px; color:var(--text-xs); font-size:11px; }
 .cta-divider::before,.cta-divider::after { content:''; flex:1; height:1px; background:var(--border-m); }
 .privacy { font-size:11px; color:var(--text-xs); text-align:center; margin-top:12px; line-height:1.6; font-weight:300; }
@@ -209,7 +206,6 @@ body {
 .sheet-btn:active { transform:scale(0.99); }
 .sheet-btn-icon { width:48px; height:48px; border-radius:50%; background:var(--warm-bg); display:flex; align-items:center; justify-content:center; flex-shrink:0; color:var(--bark); transition:background .2s; }
 .sheet-btn:hover .sheet-btn-icon { background:var(--grain-xl); }
-.sheet-btn-icon 
 .sheet-btn-text { flex:1; }
 .sheet-btn-title { font-size:15px; font-weight:600; color:var(--bark-dark); }
 .sheet-btn-sub { font-size:12px; color:var(--text-soft); margin-top:2px; font-weight:300; }
@@ -712,6 +708,13 @@ body {
     font-size: 9px; font-weight: 500; padding: 2px 7px;
     border-radius: 8px; letter-spacing: 0.02em;
   }
+
+  .floor-card.selected .floor-check { display:flex; }
+
+  .btn-gen::before, .btn-gen::after,
+  .btn-cta::after,
+  .header::before,
+  .result-img-wrap::after { pointer-events: none; }
 </style>
 </head>
 <body>
@@ -1029,6 +1032,10 @@ body {
       </div>
       </div>
 
+        <div class="sel-counter" id="sel-counter" style="display:none;position:fixed;bottom:0;left:0;right:0;background:#1A2540;color:white;padding:12px 20px;z-index:100;font-size:13px;text-align:center;">
+      <span id="sel-counter-text"></span>
+    </div>
+
     <!-- PASO 3: GENERAR -->
     <div class="card">
       <div class="card-header">
@@ -1150,7 +1157,7 @@ body {
     </div>
   </div>
 </main>
-</div>
+</div><!-- /app -->
 
 <!-- Upload handled natively via <label> + <input type="file"> -->
 
@@ -1479,7 +1486,7 @@ function renderPreviews() {
       var wrap = document.createElement('div');
       wrap.className = 'preview-thumb' + (img.validating ? ' validating' : '');
       wrap.innerHTML = '<img src="' + img.dataUrl + '" alt="Foto ' + (idx+1) + '">' +
-        '<button type="button" class="preview-remove" onclick="removeImage(' + idx + ')">&times;</button>' +
+        '<button type="button" class="preview-remove" onclick="removeImage(' + idx + ')">x</button>' +
         (img.validating
           ? '<span class="preview-validating">Verificando...</span>'
           : '<span class="preview-num">' + (idx+1) + '</span>');
@@ -1565,8 +1572,8 @@ function checkReady() {
 
   // Update label
   if (ready) {
-    var n = selectedFloors.length;
-    lbl.textContent = n === 1 ? 'Generar visualizacion' : 'Generar ' + n + ' visualizaciones';
+    var total = uploadedImages.length * selectedFloors.length;
+    lbl.textContent = total === 1 ? 'Generar 1 visualizacion' : 'Generar ' + total + ' visualizaciones';
   } else {
     lbl.textContent = 'Generar visualizacion';
   }
@@ -1876,28 +1883,27 @@ function updateProgress() {
 // Init counter on load
 updateGenCounter();
 
-// Attach filter button listeners via JS (more reliable than inline onclick)
-(function attachAllListeners() {
-  // Filter buttons
-  var filterBtns = document.querySelectorAll('[data-group]');
-  for (var i = 0; i < filterBtns.length; i++) {
-    (function(btn) {
-      btn.addEventListener('click', function() { filterFloors(btn); });
-    })(filterBtns[i]);
-  }
 
-  // Upload zone uses inline onclick for iOS Safari compatibility
-
-  // Floor cards
-  var floorCards = document.querySelectorAll('.floor-card');
-  for (var j = 0; j < floorCards.length; j++) {
-    (function(card) {
-      card.addEventListener('click', function() { toggleFloor(card); });
-    })(floorCards[j]);
+// Event delegation — find parent floor-card or filter-btn by walking up the DOM
+document.addEventListener('click', function(e) {
+  var el = e.target;
+  // Walk up to find floor-card or data-group element
+  for (var depth = 0; depth < 6 && el && el !== document; depth++) {
+    if (el.classList && el.classList.contains('floor-card')) {
+      if (typeof toggleFloor === 'function') toggleFloor(el);
+      return;
+    }
+    if (el.dataset && el.dataset.group) {
+      if (typeof filterFloors === 'function') filterFloors(el);
+      return;
+    }
+    el = el.parentNode;
   }
-})();
+});
+
 </script>
 
+</div>
 <!-- LIGHTBOX -->
 <div class="lightbox" id="lightbox" onclick="closeLightbox(event)">
   <button type="button" class="lightbox-close" onclick="closeLightbox()">&#x2715;</button>
